@@ -1,0 +1,77 @@
+
+version: '3.8'
+services:
+    elasticsearch:
+        image: docker.elastic.co/elasticsearch/elasticsearch:8.11.1
+        container_name: elasticsearch
+        environment:
+          - node.name=snowstorm
+          - xpack.security.enabled=false
+          - cluster.name=snowstorm-cluster
+          - "ES_JAVA_OPTS=-Xms4g -Xmx4g"
+          - discovery.type=single-node
+        volumes:
+          - ./elastic:/var/lib/elasticsearch/data
+        networks:
+          lacpass:
+            aliases:
+             - es
+        healthcheck:
+          test: ["CMD", "curl", "-f", "http://es:9200"]
+          interval: 1s
+          timeout: 1s
+          retries: 60
+        ports:
+          - 9200:9200
+        # mem_reservation: 4g
+
+    snowstorm:
+        #image: kaikewley/snowstorm:10.4.0-beta
+        image: snomedinternational/snowstorm:latest
+        container_name: snowstorm
+        restart: always
+        depends_on:
+          elasticsearch:
+            condition: service_healthy
+        # Iniciar snowstorm eliminando todos los indices
+        # entrypoint: java -Xms2g -Xmx4g --add-opens java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED -cp @/app/jib-classpath-file org.snomed.snowstorm.SnowstormApplication --delete-indices
+
+        # Iniciar snowstorm con una carga de datos
+        # entrypoint: java -Xms2g -Xmx4g --add-opens java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED -cp @/app/jib-classpath-file org.snomed.snowstorm.SnowstormApplication --delete-indices --elasticsearch.urls=http://es:9200 --import-full=/snomed/SnomedCT_Uruguay-Edition_PRODUCTION_20250615T120000Z.zip
+        
+        # Iniciar snowstorm en modo readonly
+        entrypoint: java -Xms2g -Xmx4g --add-opens java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED -cp @/app/jib-classpath-file org.snomed.snowstorm.SnowstormApplication --elasticsearch.urls=http://es:9200 #--snowstorm.rest-api.readonly=true
+
+        networks:
+          lacpass:
+            aliases:
+             - snowstorm
+        volumes:
+          - ./snomed:/snomed             
+        ports:
+          - 8180:8080
+      
+    snowstorm-browser:
+        image: snomedinternational/snomedct-browser:latest
+        container_name: browser
+        depends_on:
+          - snowstorm
+        links:
+          - snowstorm:snowstorm
+        environment:
+          - API_HOST=http://snowstorm:8080/
+        ports:
+          - 8082:80
+        networks:
+          lacpass:          
+        restart: always
+     
+networks:
+    lacpass:
+    spring-postgres:
+    lacchain_backend:
+        name: lacchain_backend
+volumes:
+  snowstorm_preload:
+  db-data:
+             
